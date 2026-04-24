@@ -101,37 +101,50 @@ strategy_overrides:
       - '{"cudagraph_mode":"FULL_AND_PIECEWISE", "custom_ops":["all"]}'
   pd_cluster:
     env:
-      VLLM_USE_NCCL_SYMM_MEM: "1"
-      NCCL_CUMEM_ENABLE: "1"
-      NCCL_MNNVL_ENABLE: "1"
-      NCCL_NVLS_ENABLE: "1"
+      TILELANG_CLEANUP_TEMP_FILES: "1"
+      VLLM_DISABLE_COMPILE_CACHE: "1"
+      VLLM_ENGINE_READY_TIMEOUT_S: "3600"
+      VLLM_RPC_TIMEOUT: "600000"
+      VLLM_LOG_STATS_INTERVAL: "1"
+      VLLM_MOONCAKE_BOOTSTRAP_PORT: "8998"
+      # Suppress NIXL/NCCL strategy defaults (this recipe uses Mooncake)
+      VLLM_USE_NCCL_SYMM_MEM: null
+      NCCL_CUMEM_ENABLE: null
+      NCCL_MNNVL_ENABLE: null
+      NCCL_NVLS_ENABLE: null
+      UCX_NET_DEVICES: null
+      VLLM_NIXL_SIDE_CHANNEL_PORT: null
+      VLLM_NIXL_SIDE_CHANNEL_HOST: null
     prefill:
-      nodes: 1               # 1 GB200 node = 4 GPUs
+      nodes: 0               # Single-host PD: 4P + 4D on 1× 8-GPU H200
       parallelism: dep       # DP + expert-parallel pool
       vllm_args:
         - "--enforce-eager"
         - "--max-num-seqs"
         - "8"
         - "--max-num-batched-tokens"
-        - "65536"
+        - "16384"
         - "--no-disable-hybrid-kv-cache-manager"
-        - "--enable-sleep-mode"
+        - "--disable-uvicorn-access-log"
+        - "--kv-transfer-config"
+        - '{"kv_connector":"MooncakeConnector","kv_role":"kv_both","kv_load_failure_policy":"fail","kv_buffer_device":"cuda","kv_connector_extra_config":{"enforce_handshake_compat":false,"mooncake_protocol":"rdma"}}'
       env: {}
     decode:
-      nodes: 1               # 1 GB200 nodes = 4 GPUs
+      nodes: 0               # Single-host PD: 4P + 4D on 1× 8-GPU H200
       parallelism: dep
       vllm_args:
         - "--max-num-seqs"
-        - "1536"
+        - "512"
         - "--max-num-batched-tokens"
-        - "1536"
-        - "--max-cudagraph-capture-size"
-        - "1536"
+        - "512"
         - "--compilation-config"
-        - '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
+        - '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","max_cudagraph_capture_size":512,"compile_ranges_endpoints":[512]}'
         - "--no-disable-hybrid-kv-cache-manager"
-        - "--enable-sleep-mode"
-      env: {}
+        - "--disable-uvicorn-access-log"
+        - "--kv-transfer-config"
+        - '{"kv_connector":"MooncakeConnector","kv_role":"kv_both","kv_load_failure_policy":"fail","kv_buffer_device":"cuda","kv_connector_extra_config":{"enforce_handshake_compat":false,"mooncake_protocol":"rdma"}}'
+      env:
+        VLLM_MOONCAKE_BOOTSTRAP_PORT: "9889"
 
 guide: |
   ## Overview
